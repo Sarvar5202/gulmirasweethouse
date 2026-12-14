@@ -60,7 +60,7 @@ export function SecurityPanel() {
           <h2 className="flex items-center gap-2 text-[17px] font-bold"><KeyRound className="size-5 text-gold" /> Parolni almashtirish</h2>
           <input type="text" name="username" autoComplete="username" className="hidden" readOnly />
           {[['current', 'Joriy parol', 'current-password'], ['next', 'Yangi parol', 'new-password'], ['again', 'Yangi parolni takrorlang', 'new-password']].map(([n, l, ac]) => (
-            <label key={n} className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">{l}<input name={n} type="password" autoComplete={ac} maxLength={128} className="field-input" /></label>
+            <label key={n} className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">{l}<input name={n} type="password" autoComplete={ac} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={128} className="field-input" /></label>
           ))}
           <p className="text-[13px] text-muted">Kamida 10 belgi, harf va raqam bo&apos;lsin. Almashtirilgach boshqa qurilmalar avtomatik chiqariladi.</p>
           {error && <p className="text-sm text-[#ffb3a8]" role="alert">{error}</p>}

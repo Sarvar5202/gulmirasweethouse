@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { and, eq, lt, ne, or } from 'drizzle-orm';
+import { and, eq, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb, schema } from './db';
 import { IS_VERCEL, config } from './config';
 import { audit } from './settings';
@@ -79,7 +79,7 @@ export async function login(username: string, password: string, ip: string, ua: 
   const now = Date.now();
   await ensureAdmin();
   const db = await getDb();
-  const admin = await db.select().from(schema.admins).where(eq(schema.admins.username, username.trim().slice(0, 64))).get();
+  const admin = await db.select().from(schema.admins).where(sql`lower(${schema.admins.username}) = ${username.trim().slice(0, 64).toLowerCase()}`).get(); // login: katta-kichik harf farqi yo'q
 
   if (admin && admin.lockedUntil > now) {
     await bcrypt.compare(password, DUMMY_HASH);

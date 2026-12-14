@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   }
   if (!r.ok) {
     await new Promise((ok) => setTimeout(ok, 300 + Math.random() * 500)); // vaqt bo'yicha taxminni qiyinlashtirish
-    return fail(r.lockedMinutes ? `Hisob vaqtincha bloklangan (${r.lockedMinutes} daqiqa).` : 'Login yoki parol noto\'g\'ri', 401);
+    return fail(r.lockedMinutes ? `Hisob vaqtincha bloklangan (${r.lockedMinutes} daqiqa).` : 'Login yoki parol noto\'g\'ri. Parolda katta-kichik harf farq qiladi.', 401);
   }
   await setSessionCookie(r.token);
   return json({ ok: true });

@@ -49,12 +49,12 @@ export function LoginForm() {
 
         <label className="flex flex-col gap-1.5 text-left text-[13px] font-semibold text-muted">
           Login
-          <input name="username" autoComplete="username" autoCapitalize="off" spellCheck={false} maxLength={64} className="field-input" />
+          <input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" maxLength={64} className="field-input" />
         </label>
         <label className="flex flex-col gap-1.5 text-left text-[13px] font-semibold text-muted">
           Parol
           <span className="relative">
-            <input name="password" type={show ? 'text' : 'password'} autoComplete="current-password" maxLength={128} className="field-input pr-12" />
+            <input name="password" type={show ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" maxLength={128} className="field-input pr-12" />
             <button type="button" onClick={() => setShow((v) => !v)} className="absolute top-1 right-1 grid size-10 place-items-center rounded-lg text-muted hover:text-cream" aria-label={show ? 'Parolni yashirish' : 'Parolni ko\'rsatish'}>
               {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
             </button>
