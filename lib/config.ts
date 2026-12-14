@@ -44,9 +44,12 @@ export function ensureEnv() {
   for (const [k, v] of Object.entries(values)) process.env[k] ??= v;
 }
 
+const clean = (v?: string) => (v ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+
 export const config = {
-  get adminUsername() { return process.env.ADMIN_USERNAME || 'admin'; },
-  get adminPassword() { return process.env.ADMIN_PASSWORD || ''; },
+  // Vercel panelida tasodifan qo'shilgan bo'sh joy yoki qo'shtirnoq login'ni buzmasin
+  get adminUsername() { return clean(process.env.ADMIN_USERNAME) || 'admin'; },
+  get adminPassword() { return clean(process.env.ADMIN_PASSWORD); },
   get analyticsSalt() { return process.env.ANALYTICS_SALT || process.env.TURSO_AUTH_TOKEN?.slice(-32) || 'gsh-default-salt'; },
   // Vercel doim HTTPS — cookie faqat HTTPS orqali yuboriladi
   get cookieSecure() { return process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : IS_VERCEL; },

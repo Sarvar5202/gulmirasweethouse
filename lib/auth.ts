@@ -5,7 +5,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { and, eq, lt, ne, or } from 'drizzle-orm';
 import { getDb, schema } from './db';
-import { config } from './config';
+import { IS_VERCEL, config } from './config';
 import { audit } from './settings';
 import { clientIp } from './security';
 
@@ -24,22 +24,53 @@ export function validatePassword(p: unknown): string | null {
   return null;
 }
 
-/** Admin hali yo'q bo'lsa — ADMIN_USERNAME / ADMIN_PASSWORD dan yaratadi (bir nechta server bir vaqtda ishlasa ham bitta). */
-export async function ensureAdmin() {
+/**
+ * Admin hisobini ADMIN_USERNAME / ADMIN_PASSWORD (.env yoki Vercel → Environment Variables) bilan moslaydi:
+ *  - admin yo'q bo'lsa — yaratadi;
+ *  - bu qiymatlar o'zgargan bo'lsa (yoki Vercel'da birinchi marta) — login va parolni shularga yangilaydi,
+ *    blokni olib tashlaydi va barcha sessiyalarni yopadi. Shu tariqa Vercel'da parolni unutsangiz ham tiklaysiz.
+ *  - qiymatlar o'zgarmagan bo'lsa — admin paneldan qo'yilgan parolga tegilmaydi.
+ * Har server nusxasida bir marta ishlaydi.
+ */
+export function ensureAdmin() {
+  const g = globalThis as unknown as { __gshAdmin?: Promise<void> };
+  return (g.__gshAdmin ??= syncAdmin().catch((e) => { g.__gshAdmin = undefined; throw e; }));
+}
+
+async function syncAdmin() {
   const db = await getDb();
-  const exists = await db.select({ id: schema.admins.id }).from(schema.admins).limit(1).get();
-  if (exists) return;
+  const user = config.adminUsername.slice(0, 64);
   const pass = config.adminPassword;
   if (pass.length < 6) {
-    console.error('[gsh] ADMIN_PASSWORD berilmagan yoki 6 belgidan qisqa — admin yaratilmadi');
+    if (!(await db.select({ id: schema.admins.id }).from(schema.admins).limit(1).get())) {
+      console.error('[gsh] ADMIN_PASSWORD berilmagan yoki 6 belgidan qisqa — admin yaratilmadi');
+    }
     return;
   }
-  const r = await db.insert(schema.admins).values({
-    username: config.adminUsername,
-    passwordHash: bcrypt.hashSync(pass, ROUNDS),
-    updatedAt: Date.now()
-  }).onConflictDoNothing().run();
-  if (r.rowsAffected) console.log(`[gsh] admin "${config.adminUsername}" yaratildi.`);
+  const fp = `${user}\n${pass}`;
+  const saved = await db.select().from(schema.settings).where(eq(schema.settings.key, 'admin_env')).get();
+  if (saved && (await bcrypt.compare(fp, saved.value))) return; // o'zgarmagan
+
+  const admin = await db.select().from(schema.admins).orderBy(schema.admins.id).limit(1).get();
+  const now = Date.now();
+  // Kompyuterda: eski o'rnatishlarda paneldan almashtirilgan parol saqlanib qolsin — faqat yodlab qo'yamiz
+  const apply = !admin || !!saved || IS_VERCEL;
+  if (apply) {
+    const hash = await bcrypt.hash(pass, ROUNDS);
+    if (admin) {
+      await db.batch([
+        db.update(schema.admins).set({ username: user, passwordHash: hash, failedCount: 0, lockedUntil: 0, updatedAt: now }).where(eq(schema.admins.id, admin.id)),
+        db.delete(schema.admins).where(ne(schema.admins.id, admin.id)),
+        db.delete(schema.sessions)
+      ]);
+      console.log(`[gsh] admin login/paroli sozlamalardan yangilandi ("${user}").`);
+    } else {
+      await db.insert(schema.admins).values({ username: user, passwordHash: hash, updatedAt: now }).onConflictDoNothing().run();
+      console.log(`[gsh] admin "${user}" yaratildi.`);
+    }
+  }
+  const value = await bcrypt.hash(fp, 10);
+  await db.insert(schema.settings).values({ key: 'admin_env', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } }).run();
 }
 
 export type LoginResult = { ok: true; token: string } | { ok: false; lockedMinutes?: number };

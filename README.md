@@ -68,7 +68,12 @@ Keyin **Settings → Environment Variables** ga qo'lda qo'shing:
 | `ADMIN_PASSWORD` | admin parol (birinchi kirish uchun) |
 | `ANALYTICS_SALT` | istalgan uzun tasodifiy satr |
 
-So'ng **Deployments → ⋯ → Redeploy**. Birinchi ochilishda jadvallar, admin va 6 ta boshlang'ich tort o'zi yaratiladi.
+Kalitlarni **Production, Preview va Development** — uchalasiga belgilang (qiymatni qo'shtirnoqsiz yozing).
+So'ng **Deployments → ⋯ → Redeploy**.
+
+**Login/parolni unutsangiz yoki «noto'g'ri» desa:** `ADMIN_USERNAME` / `ADMIN_PASSWORD` qiymatini o'zgartiring
+va Redeploy qiling — admin avtomatik shu login/parolga yangilanadi, boshqa qurilmalar chiqariladi.
+Qiymatlar o'zgarmasa, admin paneldan qo'ygan parolingizga tegilmaydi. Birinchi ochilishda jadvallar, admin va 6 ta boshlang'ich tort o'zi yaratiladi.
 Bulut ulanmagan bo'lsa sayt yiqilmaydi — «tez orada ishga tushadi» chiqadi, admin esa nima yetishmasligini aytadi.
 
 Kompyuterda bularsiz ishlayveradi: baza `data/site.db`, rasmlar `data/uploads/`.
