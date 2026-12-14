@@ -36,7 +36,7 @@ export function SettingsForm({ initial }: { initial: PublicSettings }) {
         <h1 className="font-serif text-[clamp(32px,4vw,44px)] leading-tight font-bold">Sozlamalar</h1>
         <p className="mt-1 text-sm text-muted">Saytdagi havolalar va ma&apos;lumotlar</p>
       </div>
-      <form onSubmit={submit} noValidate className="flex max-w-[680px] flex-col gap-4 rounded-3xl border border-gold-dark/20 bg-card p-5 sm:p-7">
+      <form onSubmit={submit} noValidate className="flex max-w-[680px] min-w-0 flex-col gap-4 rounded-3xl border border-gold-dark/20 bg-card p-5 sm:p-7">
         {FIELDS.map((x, i) => (
           <motion.label key={x.name} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }} className="flex flex-col gap-1.5 text-[13px] font-semibold text-muted">
             {x.label}

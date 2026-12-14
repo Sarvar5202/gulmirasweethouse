@@ -55,7 +55,7 @@ export function SecurityPanel() {
         <p className="mt-1 text-sm text-muted">Parol, kirgan qurilmalar va harakatlar tarixi</p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 *:min-w-0 lg:grid-cols-2">
         <motion.form initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} onSubmit={changePass} noValidate className="flex flex-col gap-4 rounded-3xl border border-gold-dark/20 bg-card p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-[17px] font-bold"><KeyRound className="size-5 text-gold" /> Parolni almashtirish</h2>
           <input type="text" name="username" autoComplete="username" className="hidden" readOnly />

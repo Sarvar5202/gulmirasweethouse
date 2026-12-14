@@ -166,7 +166,7 @@ function CakeEditor({ cake, onClose, onSaved }: { cake: CakeDTO | null; onClose:
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
             onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
-            className={`relative grid aspect-[16/10] cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed bg-[#0f0d09] transition ${drag ? 'border-gold bg-gold/5' : 'border-gold/40 hover:border-gold'}`}
+            className={`relative grid aspect-[16/10] min-h-44 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed bg-[#0f0d09] transition ${drag ? 'border-gold bg-gold/5' : 'border-gold/40 hover:border-gold'}`}
           >
             <input ref={inputRef} type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
             <AnimatePresence mode="wait">

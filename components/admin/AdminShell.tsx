@@ -55,14 +55,14 @@ export function AdminShell({ username, children }: { username: string; children:
 
       <div className="min-w-0">
         {/* Telefon: yuqori panel */}
-        <header className="glass sticky top-0 z-30 flex items-center justify-between border-b border-gold-dark/20 px-4 py-2.5 lg:hidden">
-          <Link href="/" target="_blank" className="flex items-center gap-2.5 font-serif text-xl font-bold">
-            <Image src="/img/logo.png" alt="" width={38} height={38} /> GULMIRA
+        <header className="glass sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-gold-dark/20 px-4 py-2.5 lg:hidden">
+          <Link href="/" target="_blank" className="flex min-w-0 items-center gap-2.5 font-serif text-xl font-bold">
+            <Image src="/img/logo.png" alt="" width={38} height={38} className="shrink-0" /> <span className="truncate">GULMIRA</span>
           </Link>
-          <button type="button" onClick={logout} className="btn-ghost min-h-10 rounded-xl px-3.5 text-sm"><LogOut className="size-4" /> Chiqish</button>
+          <button type="button" onClick={logout} className="btn-ghost min-h-10 shrink-0 rounded-xl px-3 text-sm" aria-label="Chiqish"><LogOut className="size-4" /> <span className="max-[359px]:sr-only">Chiqish</span></button>
         </header>
 
-        <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-[calc(110px+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-9 lg:pb-14">
+        <main className="mx-auto max-w-[1280px] min-w-0 px-4 pt-6 pb-[calc(110px+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-9 lg:pb-14">
           <motion.div key={path} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.2, 0.7, 0.2, 1] }}>
             {children}
           </motion.div>

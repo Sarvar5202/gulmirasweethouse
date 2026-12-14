@@ -38,18 +38,19 @@ function Kpi({ label, value, delta, icon: Icon, suffix, decimals, deltaUnit = '%
     <motion.div
       initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07, duration: 0.6 }}
       whileHover={{ y: -4 }}
-      className="relative overflow-hidden rounded-3xl border border-gold-dark/20 bg-card p-5 transition-colors hover:border-gold-dark"
+      className="relative min-w-0 overflow-hidden rounded-3xl border border-gold-dark/20 bg-card p-4 transition-colors hover:border-gold-dark sm:p-5"
     >
       <div className="absolute -top-10 -right-10 size-32 rounded-full bg-[radial-gradient(circle,rgba(230,195,120,.12),transparent_70%)]" />
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-muted">{label}</span>
-        <span className="grid size-9 place-items-center rounded-xl bg-gold/10 text-gold"><Icon className="size-[18px]" /></span>
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 text-[13px] leading-snug font-semibold text-muted">{label}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold sm:size-9"><Icon className="size-4 sm:size-[18px]" /></span>
       </div>
-      <strong className="mt-3 block font-serif text-[clamp(32px,4vw,42px)] leading-none tabular-nums"><CountUp value={value} suffix={suffix} decimals={decimals} /></strong>
-      <span className={`mt-2 inline-flex items-center gap-1 text-[13px] font-bold ${up ? 'text-mint' : down ? 'text-rose' : 'text-muted'}`}>
-        {up ? <TrendingUp className="size-4" /> : down ? <TrendingDown className="size-4" /> : null}
-        {up ? '+' : ''}{delta}{deltaUnit} <span className="font-medium text-muted">oldingi davrga</span>
+      <strong className="mt-3 block text-[clamp(28px,7vw,40px)] leading-none font-extrabold tracking-tight tabular-nums"><CountUp value={value} suffix={suffix} decimals={decimals} /></strong>
+      <span className={`mt-2.5 flex items-center gap-1 text-[13px] font-bold ${up ? 'text-mint' : down ? 'text-rose' : 'text-muted'}`}>
+        {up ? <TrendingUp className="size-4 shrink-0" /> : down ? <TrendingDown className="size-4 shrink-0" /> : null}
+        {up ? '+' : ''}{delta}{deltaUnit}
       </span>
+      <span className="block text-[11px] text-muted">oldingi davrga nisbatan</span>
     </motion.div>
   );
 }
@@ -80,7 +81,7 @@ function Donut({ data, unit }: { data: { name: string; value: number }[]; unit: 
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-          <b className="font-serif text-2xl">{formatSum(total)}</b><small className="text-[11px] text-muted">{unit}</small>
+          <b className="text-2xl font-extrabold tabular-nums">{formatSum(total)}</b><small className="text-[11px] text-muted">{unit}</small>
         </div>
       </div>
       <ul className="flex min-w-[140px] flex-1 flex-col gap-2">
@@ -145,10 +146,10 @@ export function StatsDashboard() {
             </button>
           </p>
         </div>
-        <div className="flex w-full rounded-full border border-gold-dark/25 bg-card p-1 sm:w-auto" role="group" aria-label="Davr">
+        <div className="grid w-full grid-cols-4 rounded-full border border-gold-dark/25 bg-card p-1 sm:flex sm:w-auto" role="group" aria-label="Davr">
           {RANGES.map((r) => (
             <button key={r.id} type="button" onClick={() => setRange(r.id)} aria-pressed={range === r.id}
-              className={`relative min-h-10 flex-1 rounded-full px-4 text-sm font-semibold transition-colors sm:flex-none ${range === r.id ? 'text-[#17130b]' : 'text-soft'}`}>
+              className={`relative min-h-10 rounded-full px-1 text-[13px] font-semibold transition-colors sm:px-4 sm:text-sm ${range === r.id ? 'text-[#17130b]' : 'text-soft'}`}>
               {range === r.id && <motion.span layoutId="range-pill" className="absolute inset-0 rounded-full bg-gold" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
               <span className="relative">{r.label}</span>
             </button>
@@ -156,7 +157,7 @@ export function StatsDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2 sm:gap-3.5 xl:grid-cols-4">
         <Kpi i={0} label="Tashrifchilar" value={t?.visitors ?? 0} delta={data?.delta.visitors ?? 0} icon={Eye} />
         <Kpi i={1} label="Narx ko'rildi" value={t?.price ?? 0} delta={data?.delta.price ?? 0} icon={MousePointerClick} />
         <Kpi i={2} label="Telegramga o'tdi" value={t?.telegram ?? 0} delta={data?.delta.telegram ?? 0} icon={Send} />
@@ -187,20 +188,20 @@ export function StatsDashboard() {
 
       <div className="grid gap-5 xl:grid-cols-[1.3fr_1fr_1fr] md:grid-cols-2">
         <Panel title="Qaysi tort qiziqtirdi" sub="«Narxini ko'rish» bosilishi" className="md:col-span-2 xl:col-span-1" i={1}>
-          {data && data.byCake.length ? (
-            <div style={{ height: Math.max(220, data.byCake.length * 42) }}>
+          {data && data.byCake.some((c) => c.price || c.telegram) ? (
+            <div style={{ height: Math.max(160, data.byCake.filter((c) => c.price || c.telegram).length * 42) }}>
               <ResponsiveContainer>
-                <BarChart data={data.byCake} layout="vertical" margin={{ left: 0, right: 16 }}>
+                <BarChart data={data.byCake.filter((c) => c.price || c.telegram)} layout="vertical" margin={{ left: 0, right: 16 }}>
                   <defs><linearGradient id="gBar" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#c99a45" /><stop offset="1" stopColor="#f1d48d" /></linearGradient></defs>
                   <XAxis type="number" hide allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" width={110} tick={{ fill: '#cfc4b2', fontSize: 13 }} tickLine={false} axisLine={false} />
+                  <YAxis type="category" dataKey="name" width={96} tick={{ fill: '#cfc4b2', fontSize: 13 }} tickLine={false} axisLine={false} />
                   <Tooltip content={<ChartTip />} cursor={{ fill: 'rgba(230,195,120,.06)' }} />
                   <Bar name="Narx ko'rildi" dataKey="price" fill="url(#gBar)" radius={[0, 8, 8, 0]} barSize={14} animationDuration={1200} />
                   <Bar name="Telegram" dataKey="telegram" fill={C.sky} radius={[0, 8, 8, 0]} barSize={6} animationDuration={1400} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          ) : <p className="py-10 text-center text-sm text-muted">Hali ma&apos;lumot yo&apos;q</p>}
+          ) : <p className="py-10 text-center text-sm text-muted">Bu davrda hali hech kim narx ko&apos;rmagan</p>}
         </Panel>
         <Panel title="Qayerdan kelishdi" i={2}><Donut data={data?.sources ?? []} unit="kishi" /></Panel>
         <Panel title="Qurilmalar" i={3}><Donut data={data?.devices ?? []} unit="kishi" /></Panel>
