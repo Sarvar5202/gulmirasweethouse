@@ -60,6 +60,25 @@
     outline-none transition placeholder:text-muted/60 focus:border-gold-dark focus:ring-4 focus:ring-gold/15;
 }
 
+/*
+ * Xavfsizlik to'ri: animatsiyali elementlar serverdan ko'rinmas (opacity:0) keladi va JavaScript ularni ko'rsatadi.
+ * Telefonda JS sekin yuklansa yoki umuman ishlamasa (eski brauzer, Telegram ichida, trafik tejash rejimi) —
+ * 1.5 soniyadan keyin hammasi baribir ko'rinadi. JS ishga tushgach (.hydrated) bu qoida o'chadi.
+ */
+html:not(.hydrated) [style*="opacity:0"] {
+  animation: gsh-reveal 0.4s ease-out 1.5s forwards;
+}
+/* Ochilish pardasi JS'siz qolib ketmasin: 2 soniyada o'zi yo'qoladi */
+html:not(.hydrated) .gsh-intro {
+  animation: gsh-hide 0.5s ease-out 2s forwards;
+}
+@keyframes gsh-hide {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+@keyframes gsh-reveal {
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

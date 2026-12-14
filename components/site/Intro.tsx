@@ -22,7 +22,7 @@ export function Intro() {
       {show && (
         <motion.div
           key="intro"
-          className="fixed inset-0 z-[100] grid place-items-center bg-ink"
+          className="gsh-intro fixed inset-0 z-[100] grid place-items-center bg-ink"
           exit={{ opacity: 0, scale: 1.04, filter: 'blur(6px)' }}
           transition={{ duration: 0.7, ease: [0.2, 0.7, 0.2, 1] }}
           aria-hidden="true"

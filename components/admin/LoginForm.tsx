@@ -6,12 +6,12 @@ import { motion, useAnimationControls } from 'framer-motion';
 import { Eye, EyeOff, Loader2, LockKeyhole } from 'lucide-react';
 import { api } from '@/lib/admin-client';
 
-export function LoginForm({ mode = 'login', problem = '' }: { mode?: 'login' | 'setup'; problem?: string }) {
+export function LoginForm({ mode = 'login', problem = '', initialError = '' }: { mode?: 'login' | 'setup'; problem?: string; initialError?: string }) {
   const setup = mode === 'setup';
   const router = useRouter();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(problem ? `Server sozlanmagan: ${problem}` : '');
+  const [error, setError] = useState(problem ? `Server sozlanmagan: ${problem}` : initialError);
   const shake = useAnimationControls();
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -36,6 +36,8 @@ export function LoginForm({ mode = 'login', problem = '' }: { mode?: 'login' | '
   return (
     <motion.form
       onSubmit={onSubmit}
+      method="post"
+      action={setup ? '/api/admin/setup' : '/api/admin/login'}
       noValidate
       initial={{ opacity: 0, y: 30, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}

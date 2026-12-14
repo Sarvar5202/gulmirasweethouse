@@ -50,5 +50,16 @@ export function assertSameOrigin(req: NextRequest): NextResponse | null {
   return null;
 }
 
+/** JS'siz oddiy forma yuborilganda: Origin (bo'lmasa Referer) aynan shu sayt bo'lishi shart. SameSite=Strict cookie bilan birga. */
+export function isSameOriginForm(req: NextRequest): boolean {
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+  const src = req.headers.get('origin') || req.headers.get('referer');
+  if (!src || !host) return false;
+  try { return new URL(src).host === host; } catch { return false; }
+}
+
+/** So'rov oddiy HTML forma (JS'siz) orqali keldimi */
+export const isFormPost = (req: NextRequest) => /application\/x-www-form-urlencoded|multipart\/form-data/.test(req.headers.get('content-type') || '');
+
 export const json = (data: unknown, status = 200) => NextResponse.json(data, { status });
 export const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
