@@ -2,7 +2,7 @@ import 'server-only';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getDb, query } from './db';
-import { CLOUD_DB, CLOUD_BLOB, DATA_DIR, UPLOAD_DIR } from './config';
+import { CLOUD_DB, CLOUD_BLOB, DATA_DIR, IS_VERCEL, UPLOAD_DIR } from './config';
 import { SAFE_FILE } from './images';
 
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
@@ -30,6 +30,8 @@ export async function removeOrphanImages() {
   // Bazadagi rasmlar (Vercel): hech bir tortga tegishli bo'lmagan, 1 soatdan eski yozuvlar
   await query(`DELETE FROM images WHERE created_at < ? AND name NOT IN
     (SELECT image FROM cakes WHERE image IS NOT NULL UNION SELECT thumb FROM cakes WHERE thumb IS NOT NULL)`, [Date.now() - 3_600_000]);
+  // Disk faqat lokal baza bilan birga "bizniki": bulut bazasi diskdagi fayllarni bilmaydi — tegmaymiz
+  if (IS_VERCEL || CLOUD_DB) return;
   const used = new Set<string>();
   for (const r of await query<{ image: string | null; thumb: string | null }>('SELECT image, thumb FROM cakes')) {
     if (r.image) used.add(r.image);
