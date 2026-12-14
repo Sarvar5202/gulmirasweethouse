@@ -73,6 +73,41 @@ async function syncAdmin() {
   await db.insert(schema.settings).values({ key: 'admin_env', value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } }).run();
 }
 
+async function newSession(adminId: number, ip: string, ua: string) {
+  const now = Date.now();
+  const token = crypto.randomBytes(32).toString('base64url');
+  await (await getDb()).insert(schema.sessions).values({ idHash: sha256(token), adminId, createdAt: now, lastSeen: now, ip, ua: ua.slice(0, 200) }).run();
+  return token;
+}
+
+/** Admin hisobi bormi (yo'q bo'lsa — kirish sahifasi "Admin yaratish" oynasini ko'rsatadi) */
+export async function hasAdmin() {
+  await ensureAdmin().catch(() => {});
+  const db = await getDb();
+  return !!(await db.select({ id: schema.admins.id }).from(schema.admins).limit(1).get());
+}
+
+/**
+ * Birinchi admin: faqat bazada hech qanday admin bo'lmaganda ishlaydi (bitta SQL — ikki kishi bir vaqtda yarata olmaydi).
+ * Admin yaratilgach bu yo'l butunlay yopiladi.
+ */
+export async function createFirstAdmin(username: string, password: string, ip: string, ua: string): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
+  const user = username.trim().slice(0, 64);
+  if (!/^[\p{L}\p{N}_.-]{3,64}$/u.test(user)) return { ok: false, error: 'Login kamida 3 belgi bo\'lsin (harf, raqam, _ . -)' };
+  if (password.length < 6 || password.length > 128) return { ok: false, error: 'Parol kamida 6 belgi bo\'lsin' };
+  const db = await getDb();
+  const hash = await bcrypt.hash(password, ROUNDS);
+  const r = await db.$client.execute({
+    sql: 'INSERT INTO admins(username, password_hash, updated_at) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM admins)',
+    args: [user, hash, Date.now()]
+  });
+  if (!r.rowsAffected) return { ok: false, error: 'Admin allaqachon yaratilgan. Login va parol bilan kiring.' };
+  const admin = await db.select({ id: schema.admins.id }).from(schema.admins).where(eq(schema.admins.username, user)).get();
+  const token = await newSession(admin!.id, ip, ua);
+  await audit('admin_created', user, ip);
+  return { ok: true, token };
+}
+
 export type LoginResult = { ok: true; token: string } | { ok: false; lockedMinutes?: number };
 
 export async function login(username: string, password: string, ip: string, ua: string): Promise<LoginResult> {
@@ -100,8 +135,7 @@ export async function login(username: string, password: string, ip: string, ua: 
   }
 
   await db.update(schema.admins).set({ failedCount: 0, lockedUntil: 0 }).where(eq(schema.admins.id, admin.id)).run();
-  const token = crypto.randomBytes(32).toString('base64url');
-  await db.insert(schema.sessions).values({ idHash: sha256(token), adminId: admin.id, createdAt: now, lastSeen: now, ip, ua: ua.slice(0, 200) }).run();
+  const token = await newSession(admin.id, ip, ua);
   await audit('login_ok', admin.username, ip);
   return { ok: true, token };
 }
