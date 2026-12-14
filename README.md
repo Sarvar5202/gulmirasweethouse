@@ -1,6 +1,6 @@
 # Gulmira Sweet House
 
-Tortlar sayti va admin panel. **Next.js 16 (React 19) + TypeScript + Tailwind CSS 4 + Framer Motion + Recharts + Drizzle ORM (SQLite) + Zod.**
+Tortlar sayti va admin panel. **Next.js 16 (React 19) + TypeScript + Tailwind CSS 4 + Framer Motion + Recharts + Drizzle ORM (libSQL / Turso) + Vercel Blob + Zod.**
 
 ## Ishga tushirish
 
@@ -49,7 +49,31 @@ data/                      site.db va uploads/ (zaxira nusxasini oling!)
 - **Kiritilgan ma'lumotlar:** Zod bilan tekshiriladi; SQL so'rovlar parametrli (Drizzle).
 - **Statistika:** IP saqlanmaydi (kunlik tuz bilan xeshlanadi), botlar hisobga olinmaydi.
 
-## Serverga qo'yish
+## Vercel'ga qo'yish
+
+Vercel'da fayl tizimi faqat o'qish uchun va har so'rov yangi vaqtinchalik serverda ishlaydi —
+shuning uchun baza va rasmlar **bulutda** saqlanadi (ma'lumot hech qachon o'chmaydi):
+
+| Nima | Qayerda | Qanday ulanadi |
+|---|---|---|
+| Baza (tortlar, statistika, admin) | **Turso** | Vercel → loyiha → **Storage** → **Create Database** → **Turso** → Connect |
+| Tort rasmlari | **Vercel Blob** | Vercel → loyiha → **Storage** → **Create Database** → **Blob** → Connect |
+
+Ulangach `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_READ_WRITE_TOKEN` o'zi qo'shiladi.
+Keyin **Settings → Environment Variables** ga qo'lda qo'shing:
+
+| Kalit | Qiymat |
+|---|---|
+| `ADMIN_USERNAME` | admin login (masalan `admins`) |
+| `ADMIN_PASSWORD` | admin parol (birinchi kirish uchun) |
+| `ANALYTICS_SALT` | istalgan uzun tasodifiy satr |
+
+So'ng **Deployments → ⋯ → Redeploy**. Birinchi ochilishda jadvallar, admin va 6 ta boshlang'ich tort o'zi yaratiladi.
+Bulut ulanmagan bo'lsa sayt yiqilmaydi — «tez orada ishga tushadi» chiqadi, admin esa nima yetishmasligini aytadi.
+
+Kompyuterda bularsiz ishlayveradi: baza `data/site.db`, rasmlar `data/uploads/`.
+
+## O'z serveringizga (VPS) qo'yish
 
 1. VPS (Ubuntu) ga Node 20+ o'rnating, loyihani yuklang: `npm ci && npm run build`.
 2. `.env` ga qo'shing: `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `SITE_URL=https://sizning-domen.uz`.

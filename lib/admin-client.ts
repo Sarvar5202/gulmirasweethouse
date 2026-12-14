@@ -34,6 +34,7 @@ export function upload<T>(method: 'POST' | 'PUT', url: string, form: FormData, o
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
       if (xhr.status === 401) { window.location.href = '/admin/login'; return reject(new Error('Sessiya tugadi')); }
+      if (xhr.status === 413) return reject(new Error('Rasm juda katta. Kichikroq rasm tanlang.'));
       if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as T);
       else reject(new Error(xhr.response?.error || 'Saqlab bo\'lmadi'));
     };
@@ -47,12 +48,12 @@ export function upload<T>(method: 'POST' | 'PUT', url: string, form: FormData, o
  * Natija: tezroq yuklanadi, trafik tejaladi. Brauzer o'qiy olmasa — asl fayl yuboriladi.
  */
 export async function shrinkImage(file: File): Promise<File> {
-  const MAX = 2000;
+  const MAX = 1800; // server baribir 1600px qiladi; fayl kichik bo'lsa telefonda tez yuklanadi
   try {
     if (!('createImageBitmap' in window)) return file;
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const k = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
-    if (k === 1 && file.size < 2.5 * 1024 * 1024 && /jpe?g|webp/.test(file.type)) { bmp.close(); return file; }
+    if (k === 1 && file.size < 2 * 1024 * 1024 && /jpe?g|webp/.test(file.type)) { bmp.close(); return file; }
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(bmp.width * k);
     canvas.height = Math.round(bmp.height * k);
@@ -61,7 +62,7 @@ export async function shrinkImage(file: File): Promise<File> {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.9));
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.88));
     return blob ? new File([blob], 'cake.jpg', { type: 'image/jpeg' }) : file;
   } catch {
     return file;

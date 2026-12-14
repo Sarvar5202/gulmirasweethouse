@@ -24,13 +24,13 @@ const body = z.object({
   variety: z.string().trim().max(12).transform((v) => v || DEFAULT_SETTINGS.variety)
 });
 
-export const GET = adminRoute(() => json(getSettings()));
+export const GET = adminRoute(async () => json(await getSettings()));
 
 export const PUT = adminRoute(async (req, s) => {
   const parsed = body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail(parsed.error.issues[0]?.message || 'Ma\'lumot noto\'g\'ri');
-  saveSettings(parsed.data);
-  audit('settings_updated', null, s.ip);
+  await saveSettings(parsed.data);
+  await audit('settings_updated', null, s.ip);
   revalidatePath('/');
-  return json(getSettings());
+  return json(await getSettings());
 });

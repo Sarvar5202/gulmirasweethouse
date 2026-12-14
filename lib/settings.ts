@@ -1,5 +1,5 @@
 import 'server-only';
-import { db, schema } from './db';
+import { getDb, schema } from './db';
 
 export const DEFAULT_SETTINGS = {
   telegram: 'https://t.me/GulmiraSweetHouse',
@@ -9,8 +9,9 @@ export const DEFAULT_SETTINGS = {
 };
 export type SiteSettings = typeof DEFAULT_SETTINGS;
 
-export function getSettings(): SiteSettings {
-  const rows = db.select().from(schema.settings).all();
+export async function getSettings(): Promise<SiteSettings> {
+  const db = await getDb();
+  const rows = await db.select().from(schema.settings).all();
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     telegram: map.telegram || DEFAULT_SETTINGS.telegram,
@@ -20,14 +21,20 @@ export function getSettings(): SiteSettings {
   };
 }
 
-export function saveSettings(values: SiteSettings) {
-  db.transaction((tx) => {
-    for (const [key, value] of Object.entries(values)) {
-      tx.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } }).run();
-    }
-  });
+export async function saveSettings(values: SiteSettings) {
+  const db = await getDb();
+  await db.batch(
+    Object.entries(values).map(([key, value]) =>
+      db.insert(schema.settings).values({ key, value }).onConflictDoUpdate({ target: schema.settings.key, set: { value } })
+    ) as [never, ...never[]]
+  );
 }
 
-export function audit(action: string, detail?: string | null, ip?: string | null) {
-  db.insert(schema.auditLog).values({ ts: Date.now(), action, detail: detail ?? null, ip: ip ?? null }).run();
+export async function audit(action: string, detail?: string | null, ip?: string | null) {
+  try {
+    const db = await getDb();
+    await db.insert(schema.auditLog).values({ ts: Date.now(), action, detail: detail ?? null, ip: ip ?? null }).run();
+  } catch (e) {
+    console.warn('[audit]', e);
+  }
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { NextRequest } from 'next/server';
 import { getSession, type Session } from './auth';
+import { isConfigError } from './db';
 import { assertSameOrigin, clientIp, fail, rateLimit } from './security';
 
 type Ctx<P> = { params: Promise<P> };
@@ -27,6 +28,7 @@ export function adminRoute<P = Record<string, never>>(handler: Handler<P>) {
       return await handler(req, { ...s, ip }, await ctx.params);
     } catch (e) {
       console.error('[admin-api]', e);
+      if (isConfigError(e)) return fail(`Server sozlanmagan: ${e.message}`, 503);
       return fail('Serverda xatolik. Qayta urinib ko\'ring.', 500);
     }
   };

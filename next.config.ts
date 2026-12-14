@@ -6,7 +6,7 @@ const securityHeaders = [
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
-  ...(process.env.COOKIE_SECURE === 'true'
+  ...(process.env.COOKIE_SECURE === 'true' || (process.env.VERCEL && process.env.COOKIE_SECURE !== 'false')
     ? [{ key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' }]
     : [])
 ];
@@ -14,7 +14,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  serverExternalPackages: ['better-sqlite3', 'sharp'],
+  serverExternalPackages: ['@libsql/client', 'libsql', 'sharp'],
   images: { formats: ['image/avif', 'image/webp'] },
   experimental: { optimizePackageImports: ['lucide-react', 'recharts', 'framer-motion'] },
   async headers() {

@@ -1,12 +1,10 @@
 import 'server-only';
-import fs from 'node:fs';
-import path from 'node:path';
 import { asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, schema } from './db';
+import { getDb, schema } from './db';
 import type { Cake } from './db/schema';
-import { processImage } from './images';
-import { SEED_DIR, config } from './config';
+import { imageUrl, processImage } from './images';
+import { config } from './config';
 
 export type CakeDTO = {
   id: number; name: string; description: string; tag: string;
@@ -16,17 +14,17 @@ export type CakeDTO = {
 
 export const toDTO = (c: Cake): CakeDTO => ({
   id: c.id, name: c.name, description: c.description, tag: c.tag, price: c.price, priceUnit: c.priceUnit,
-  image: c.image ? `/uploads/${c.image}` : null, thumb: c.thumb ? `/uploads/${c.thumb}` : null,
+  image: imageUrl(c.image), thumb: imageUrl(c.thumb) ?? imageUrl(c.image),
   visible: c.visible, sort: c.sort
 });
 
-export const listCakes = (onlyVisible = false) =>
-  (onlyVisible
-    ? db.select().from(schema.cakes).where(eq(schema.cakes.visible, true))
-    : db.select().from(schema.cakes)
-  ).orderBy(asc(schema.cakes.sort), asc(schema.cakes.id)).all().map(toDTO);
+export async function listCakes(onlyVisible = false) {
+  const db = await getDb();
+  const q = onlyVisible ? db.select().from(schema.cakes).where(eq(schema.cakes.visible, true)) : db.select().from(schema.cakes);
+  return (await q.orderBy(asc(schema.cakes.sort), asc(schema.cakes.id)).all()).map(toDTO);
+}
 
-export const getCake = (id: number) => db.select().from(schema.cakes).where(eq(schema.cakes.id, id)).get();
+export const getCake = async (id: number) => (await getDb()).select().from(schema.cakes).where(eq(schema.cakes.id, id)).get();
 
 const text = (max: number) => z.string().trim().max(max).transform((s) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ''));
 
@@ -49,8 +47,8 @@ export const cakeInput = z.object({
   visible: z.string().default('1').transform((v) => v !== '0' && v !== 'false')
 });
 
-export function nextSort() {
-  const r = db.select({ m: sql<number | null>`MAX(${schema.cakes.sort})` }).from(schema.cakes).get();
+export async function nextSort() {
+  const r = await (await getDb()).select({ m: sql<number | null>`MAX(${schema.cakes.sort})` }).from(schema.cakes).get();
   return (r?.m ?? -1) + 1;
 }
 
@@ -63,29 +61,32 @@ const SEED = [
   ['minitart', 'Minitart', 'Dasturxon uchun', 'Qarsildoq savatcha, krem va mevalar — mehmonlar uchun ideal.']
 ] as const;
 
-/** Birinchi ishga tushishda boshlang'ich 6 ta tort (keyin admin paneldan boshqariladi). */
+/**
+ * Birinchi ishga tushishda boshlang'ich 6 ta tort (keyin admin paneldan boshqariladi).
+ * Rasmlar public/seed/ da — diskka yozish shart emas, Vercel'da ham ishlaydi.
+ * "seeded" belgisi qo'yilgach hech qachon qayta qo'shilmaydi: o'chirilgan tort qaytib kelmaydi.
+ */
 export async function seedCakes() {
-  const done = db.select().from(schema.settings).where(eq(schema.settings.key, 'seeded')).get();
-  const any = db.select({ id: schema.cakes.id }).from(schema.cakes).limit(1).get();
-  if (done || any) return;
+  const db = await getDb();
+  const done = await db.select().from(schema.settings).where(eq(schema.settings.key, 'seeded')).get();
+  if (done) return;
+  const any = await db.select({ id: schema.cakes.id }).from(schema.cakes).limit(1).get();
+  // Belgi qulf vazifasini ham bajaradi: bir vaqtda ishga tushgan serverlardan faqat bittasi qo'shadi
+  const claimed = await db.insert(schema.settings).values({ key: 'seeded', value: '1' }).onConflictDoNothing().run();
+  if (!claimed.rowsAffected || any) return;
   const now = Date.now();
-  let sort = 0;
-  for (const [file, name, tag, description] of SEED) {
-    let img: { image: string | null; thumb: string | null } = { image: null, thumb: null };
-    const p = path.join(SEED_DIR, `${file}.jpg`);
-    if (fs.existsSync(p)) {
-      try { img = await processImage(fs.readFileSync(p)); } catch (e) { console.warn('[seed]', file, e); }
-    }
-    db.insert(schema.cakes).values({ name, tag, description, price: null, priceUnit: '', ...img, sort: sort++, visible: true, createdAt: now, updatedAt: now }).run();
-  }
-  db.insert(schema.settings).values({ key: 'seeded', value: '1' }).onConflictDoNothing().run();
+  await db.insert(schema.cakes).values(SEED.map(([file, name, tag, description], sort) => ({
+    name, tag, description, price: null, priceUnit: '', image: `/seed/${file}.jpg`, thumb: `/seed/${file}.jpg`,
+    sort, visible: true, createdAt: now, updatedAt: now
+  }))).run();
   console.log('[gsh] boshlang\'ich tortlar qo\'shildi');
 }
 
 /** Forma maydonlari + (ixtiyoriy) rasmni o'qiydi va tekshiradi */
 export async function readCakeForm(req: Request) {
+  const tooBig = `Rasm juda katta (${config.maxUploadBytes >> 20} MB dan oshmasin)`;
   const len = Number(req.headers.get('content-length') || 0);
-  if (len > config.maxUploadBytes + 64 * 1024) return { error: 'Rasm juda katta (15 MB dan oshmasin)' } as const;
+  if (len > config.maxUploadBytes + 64 * 1024) return { error: tooBig } as const;
   let form: FormData;
   try { form = await req.formData(); } catch { return { error: 'Forma noto\'g\'ri yuborildi' } as const; }
   const str = (k: string) => (typeof form.get(k) === 'string' ? (form.get(k) as string) : undefined);
@@ -98,10 +99,13 @@ export async function readCakeForm(req: Request) {
   const file = form.get('image');
   let img: { image: string; thumb: string } | null = null;
   if (file instanceof File && file.size > 0) {
-    if (file.size > config.maxUploadBytes) return { error: 'Rasm juda katta (15 MB dan oshmasin)' } as const;
-    try { img = await processImage(Buffer.from(await file.arrayBuffer())); }
-    catch { return { error: 'Bu fayl rasm emas yoki buzilgan. JPG, PNG yoki WEBP tanlang.' } as const; }
+    if (file.size > config.maxUploadBytes) return { error: tooBig } as const;
+    try {
+      img = await processImage(Buffer.from(await file.arrayBuffer()));
+    } catch (e) {
+      if (e instanceof Error && e.message !== 'UNSUPPORTED_IMAGE') throw e; // ombor/sozlash xatosi — 500/503
+      return { error: 'Bu fayl rasm emas yoki buzilgan. JPG, PNG yoki WEBP tanlang.' } as const;
+    }
   }
   return { data: parsed.data, img } as const;
 }
-

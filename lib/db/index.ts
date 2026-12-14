@@ -1,10 +1,10 @@
 import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { createClient, type Client, type InValue } from '@libsql/client';
+import { drizzle, type LibSQLDatabase } from 'drizzle-orm/libsql';
 import * as schema from './schema';
-import { DATA_DIR, UPLOAD_DIR, ensureEnv } from '../config';
+import { DATA_DIR, IS_VERCEL, ensureEnv } from '../config';
 
 const BOOTSTRAP_SQL = `
 CREATE TABLE IF NOT EXISTS admins (
@@ -23,26 +23,68 @@ CREATE TABLE IF NOT EXISTS events (
   cake_id INTEGER, source TEXT, device TEXT);
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS idx_events_type_ts ON events(type, ts);
+CREATE TABLE IF NOT EXISTS live (visitor TEXT PRIMARY KEY, ts INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, action TEXT NOT NULL, detail TEXT, ip TEXT);
 `;
 
-type DB = BetterSQLite3Database<typeof schema> & { $client: Database.Database };
+/** Bulut sozlanmagan (Vercel'da TURSO/BLOB yo'q) — foydalanuvchiga tushunarli xabar beriladi */
+export class ConfigError extends Error {
+  override name = 'ConfigError';
+}
+// Next.js bir nechta to'plam (bundle) yaratadi — instanceof ishonchsiz, nom bo'yicha tekshiramiz
+export const isConfigError = (e: unknown): e is ConfigError => e instanceof Error && e.name === 'ConfigError';
+
+type DB = LibSQLDatabase<typeof schema> & { $client: Client };
+type State = { db: DB; ready: Promise<void> };
 
 // Dev rejimida hot-reload bir nechta ulanish ochmasligi uchun globalda saqlaymiz
-const g = globalThis as unknown as { __gshDb?: DB };
+const g = globalThis as unknown as { __gshDb?: State };
 
-function open(): DB {
+/**
+ * Baza:
+ *  - TURSO_DATABASE_URL berilgan bo'lsa — bulutdagi Turso (Vercel uchun majburiy, ma'lumot hech qachon o'chmaydi)
+ *  - aks holda — lokal data/site.db fayli (kompyuterda ishlatish uchun)
+ */
+function open(): State {
   ensureEnv();
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  const sqlite = new Database(path.join(DATA_DIR, 'site.db'));
-  sqlite.pragma('journal_mode = WAL');
-  // FULL: har bir yozuv diskka to'liq tushadi — svet o'chsa ham saqlangan ma'lumot yo'qolmaydi
-  sqlite.pragma('synchronous = FULL');
-  sqlite.pragma('foreign_keys = ON');
-  sqlite.pragma('busy_timeout = 5000');
-  sqlite.exec(BOOTSTRAP_SQL);
-  return drizzle(sqlite, { schema }) as DB;
+  let url = process.env.TURSO_DATABASE_URL;
+  if (!url) {
+    if (IS_VERCEL) {
+      const err = new ConfigError('TURSO_DATABASE_URL sozlanmagan. Vercel → Storage → Turso ulang (README: "Vercel").');
+      return { db: null as unknown as DB, ready: Promise.reject(err) };
+    }
+    fs.mkdirSync(path.join(DATA_DIR, 'uploads'), { recursive: true });
+    url = 'file:' + path.join(DATA_DIR, 'site.db').replace(/\\/g, '/');
+  }
+  const client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN, intMode: 'number' });
+  const db = drizzle(client, { schema }) as DB;
+  const ready = (async () => {
+    if (url.startsWith('file:')) {
+      // Lokal fayl: WAL + FULL sync — svet o'chsa ham saqlangan ma'lumot yo'qolmaydi
+      await client.execute('PRAGMA journal_mode = WAL');
+      await client.execute('PRAGMA synchronous = FULL');
+      await client.execute('PRAGMA busy_timeout = 5000');
+    }
+    await client.execute('PRAGMA foreign_keys = ON');
+    await client.executeMultiple(BOOTSTRAP_SQL);
+  })();
+  ready.catch(() => {}); // xato so'rov paytida ko'rsatiladi
+  return { db, ready };
 }
 
-export const db: DB = g.__gshDb ?? (g.__gshDb = open());
+const state: State = g.__gshDb ?? (g.__gshDb = open());
+
+/** Bazaga murojaat qilishdan oldin: jadvallar tayyor bo'lishini kutadi */
+export async function getDb(): Promise<DB> {
+  await state.ready;
+  return state.db;
+}
+
+/** Xom SQL — natija oddiy obyektlar ro'yxati */
+export async function query<T>(sql: string, args: InValue[] = []): Promise<T[]> {
+  const db = await getDb();
+  const r = await db.$client.execute({ sql, args });
+  return r.rows.map((row) => Object.fromEntries(r.columns.map((c) => [c, row[c]]))) as T[];
+}
+
 export { schema };

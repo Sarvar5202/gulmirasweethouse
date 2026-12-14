@@ -1,9 +1,8 @@
 import 'server-only';
 import crypto from 'node:crypto';
-import { db } from './db';
+import { getDb, query } from './db';
 import { config } from './config';
 
-const sql = () => db.$client;
 const DAY = 86_400_000;
 export const EVENT_TYPES = ['view', 'price', 'telegram', 'instagram'] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -30,27 +29,28 @@ function sourceOf(ref: string, host: string | null): string {
   return 'Boshqa saytlar';
 }
 
-/* "Hozir saytda" — xotirada; sahifa har 30 soniyada ping yuboradi */
-const g = globalThis as unknown as { __gshLive?: Map<string, number> };
-const live = g.__gshLive ?? (g.__gshLive = new Map());
-export function liveCount() {
-  const cut = Date.now() - 75_000;
-  let n = 0;
-  for (const [k, t] of live) { if (t < cut) live.delete(k); else n++; }
-  return n;
+/* "Hozir saytda" — bazada (bir nechta server bo'lsa ham to'g'ri); sahifa har 30 soniyada ping yuboradi */
+const LIVE_MS = 75_000;
+export async function liveCount() {
+  const cut = Date.now() - LIVE_MS;
+  const [r] = await query<{ n: number }>('SELECT COUNT(*) AS n FROM live WHERE ts >= ?', [cut]);
+  if (Math.random() < 0.1) await query('DELETE FROM live WHERE ts < ?', [cut]);
+  return r?.n ?? 0;
 }
 
-export function track(input: { t: string; c?: unknown; r?: unknown }, ip: string, ua: string, host: string | null) {
+export async function track(input: { t: string; c?: unknown; r?: unknown }, ip: string, ua: string, host: string | null) {
   if (!ua || BOT_RE.test(ua)) return;
   const v = visitorId(ip, ua);
-  live.set(v, Date.now());
+  await query('INSERT INTO live(visitor, ts) VALUES (?, ?) ON CONFLICT(visitor) DO UPDATE SET ts = excluded.ts', [v, Date.now()]);
   if (!(EVENT_TYPES as readonly string[]).includes(input.t)) return;
   let cake: number | null = null;
   const n = Number(input.c);
-  if (Number.isInteger(n) && n > 0 && sql().prepare('SELECT 1 FROM cakes WHERE id = ?').get(n)) cake = n;
+  if (Number.isInteger(n) && n > 0 && (await query('SELECT 1 AS x FROM cakes WHERE id = ?', [n])).length) cake = n;
   const source = input.t === 'view' ? sourceOf(typeof input.r === 'string' ? input.r.slice(0, 500) : '', host) : null;
-  sql().prepare('INSERT INTO events(ts, type, visitor, cake_id, source, device) VALUES (?,?,?,?,?,?)')
-    .run(Date.now(), input.t, v, cake, source, deviceOf(ua));
+  await (await getDb()).$client.execute({
+    sql: 'INSERT INTO events(ts, type, visitor, cake_id, source, device) VALUES (?,?,?,?,?,?)',
+    args: [Date.now(), input.t, v, cake, source, deviceOf(ua)]
+  });
 }
 
 /* ---------- Hisobotlar ---------- */
@@ -83,53 +83,59 @@ function buckets(range: Range) {
   return out;
 }
 
-function totals(from: number, to: number) {
-  const r = sql().prepare(`
+async function totals(from: number, to: number) {
+  const [r] = await query<{
+    visitors: number; views: number; price: number; telegram: number; instagram: number; tgVisitors: number;
+  }>(`
     SELECT COUNT(DISTINCT CASE WHEN type='view' THEN visitor END) AS visitors,
            COALESCE(SUM(type='view'),0) AS views, COALESCE(SUM(type='price'),0) AS price,
            COALESCE(SUM(type='telegram'),0) AS telegram, COALESCE(SUM(type='instagram'),0) AS instagram,
            COUNT(DISTINCT CASE WHEN type='telegram' THEN visitor END) AS tgVisitors
-    FROM events WHERE ts >= ? AND ts < ?`).get(from, to) as {
-    visitors: number; views: number; price: number; telegram: number; instagram: number; tgVisitors: number;
-  };
+    FROM events WHERE ts >= ? AND ts < ?`, [from, to]);
   return { ...r, conversion: r.visitors ? Math.round((r.tgVisitors / r.visitors) * 1000) / 10 : 0 };
 }
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : a ? 100 : 0);
 
-export function stats(range: Range) {
+export async function stats(range: Range) {
   const bs = buckets(range);
   const from = bs[0].from, to = bs[bs.length - 1].to, span = to - from;
-  const rows = sql().prepare(`SELECT ts, type, visitor FROM events WHERE ts >= ? AND ts < ? AND type IN ('view','telegram','price') ORDER BY ts`)
-    .all(from, to) as { ts: number; type: string; visitor: string }[];
+  const group = (col: 'source' | 'device') => query<{ name: string; value: number }>(`
+    SELECT ${col} AS name, COUNT(DISTINCT visitor) AS value FROM events
+    WHERE type='view' AND ts >= ? AND ts < ? AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY value DESC LIMIT 8`, [from, to]);
+  // Hammasi parallel — bulutdagi bazada ham tez
+  const [rows, cur, prev, sources, devices, byCake, live] = await Promise.all([
+    query<{ ts: number; type: string; visitor: string }>(`SELECT ts, type, visitor FROM events WHERE ts >= ? AND ts < ? AND type IN ('view','telegram','price') ORDER BY ts`, [from, to]),
+    totals(from, to),
+    totals(from - span, from),
+    group('source'),
+    group('device'),
+    query<{ id: number; name: string; price: number; telegram: number }>(`
+    SELECT c.id, c.name, COALESCE(SUM(e.type='price'),0) AS price, COALESCE(SUM(e.type='telegram'),0) AS telegram
+    FROM cakes c LEFT JOIN events e ON e.cake_id = c.id AND e.ts >= ? AND e.ts < ?
+    GROUP BY c.id ORDER BY price DESC, c.sort ASC LIMIT 12`, [from, to]),
+    liveCount()
+  ]);
   const pts = bs.map(() => ({ v: new Set<string>(), tg: 0, price: 0 }));
   let i = 0;
   for (const e of rows) {
     while (i < bs.length - 1 && e.ts >= bs[i].to) i++;
     if (e.type === 'view') pts[i].v.add(e.visitor); else if (e.type === 'telegram') pts[i].tg++; else pts[i].price++;
   }
-  const cur = totals(from, to), prev = totals(from - span, from);
-  const group = (col: 'source' | 'device') => sql().prepare(`
-    SELECT ${col} AS name, COUNT(DISTINCT visitor) AS value FROM events
-    WHERE type='view' AND ts >= ? AND ts < ? AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY value DESC LIMIT 8`).all(from, to) as { name: string; value: number }[];
-  const byCake = sql().prepare(`
-    SELECT c.id, c.name, COALESCE(SUM(e.type='price'),0) AS price, COALESCE(SUM(e.type='telegram'),0) AS telegram
-    FROM cakes c LEFT JOIN events e ON e.cake_id = c.id AND e.ts >= ? AND e.ts < ?
-    GROUP BY c.id ORDER BY price DESC, c.sort ASC LIMIT 12`).all(from, to) as { id: number; name: string; price: number; telegram: number }[];
 
   return {
     range,
     generatedAt: Date.now(),
-    live: liveCount(),
+    live,
     series: bs.map((b, k) => ({ label: b.label, visitors: pts[k].v.size, telegram: pts[k].tg, price: pts[k].price })),
     totals: cur,
     delta: { visitors: pct(cur.visitors, prev.visitors), price: pct(cur.price, prev.price), telegram: pct(cur.telegram, prev.telegram), conversion: Math.round((cur.conversion - prev.conversion) * 10) / 10 },
     byCake,
-    sources: group('source').filter((s) => s.name !== 'Ichki'),
-    devices: group('device')
+    sources: sources.filter((s) => s.name !== 'Ichki'),
+    devices
   };
 }
-export type Stats = ReturnType<typeof stats>;
+export type Stats = Awaited<ReturnType<typeof stats>>;
 
-export function pruneEvents() {
-  sql().prepare('DELETE FROM events WHERE ts < ?').run(Date.now() - 730 * DAY);
+export async function pruneEvents() {
+  await query('DELETE FROM events WHERE ts < ?', [Date.now() - 730 * DAY]);
 }

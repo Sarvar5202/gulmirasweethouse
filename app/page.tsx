@@ -1,6 +1,7 @@
 import { connection } from 'next/server';
 import { listCakes } from '@/lib/cakes';
 import { getSettings } from '@/lib/settings';
+import { isConfigError } from '@/lib/db';
 import type { PublicCake } from '@/lib/client';
 import { Intro } from '@/components/site/Intro';
 import { Navbar } from '@/components/site/Navbar';
@@ -11,8 +12,22 @@ import { Tracker } from '@/components/site/Tracker';
 
 export default async function HomePage() {
   await connection(); // har so'rovda yangi: CSP nonce + admin paneldagi o'zgarishlar darhol ko'rinadi
-  const settings = getSettings();
-  const cakes: PublicCake[] = listCakes(true).map(({ visible: _v, sort: _s, ...c }) => c);
+  let settings, list;
+  try {
+    [settings, list] = await Promise.all([getSettings(), listCakes(true)]);
+  } catch (e) {
+    console.error('[home]', e);
+    if (!isConfigError(e)) throw e;
+    return (
+      <main className="grid min-h-svh place-items-center p-6 text-center">
+        <div>
+          <h1 className="font-serif text-4xl font-bold">Gulmira Sweet House</h1>
+          <p className="mt-3 text-muted">Sayt tez orada ishga tushadi.</p>
+        </div>
+      </main>
+    );
+  }
+  const cakes: PublicCake[] = list.map(({ visible: _v, sort: _s, ...c }) => c);
 
   return (
     <>

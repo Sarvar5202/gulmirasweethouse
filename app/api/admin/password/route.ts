@@ -12,6 +12,6 @@ export const POST = adminRoute(async (req, s) => {
   if (!parsed.success) return fail('Maydonlarni to\'ldiring');
   const err = await changePassword(s, parsed.data.current, parsed.data.next);
   if (err) return fail(err);
-  audit('password_changed', s.username, s.ip);
+  await audit('password_changed', s.username, s.ip);
   return json({ ok: true });
 });

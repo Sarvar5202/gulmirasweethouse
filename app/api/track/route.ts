@@ -11,8 +11,10 @@ export async function POST(req: NextRequest) {
   try {
     const body = JSON.parse(raw);
     if (body && typeof body === 'object' && typeof body.t === 'string') {
-      track(body, ip, req.headers.get('user-agent') || '', req.headers.get('host'));
+      await track(body, ip, req.headers.get('user-agent') || '', req.headers.get('host'));
     }
-  } catch { /* e'tiborsiz */ }
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) console.warn('[track]', e);
+  }
   return new Response(null, { status: 204 });
 }
