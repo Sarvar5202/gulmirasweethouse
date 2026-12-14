@@ -27,6 +27,9 @@ export async function backupDatabase() {
 /** Lokal: hech bir tortga tegishli bo'lmagan "yetim" rasm fayllarini o'chiradi (1 soatdan eskilarini). */
 export async function removeOrphanImages() {
   if (CLOUD_BLOB) return;
+  // Bazadagi rasmlar (Vercel): hech bir tortga tegishli bo'lmagan, 1 soatdan eski yozuvlar
+  await query(`DELETE FROM images WHERE created_at < ? AND name NOT IN
+    (SELECT image FROM cakes WHERE image IS NOT NULL UNION SELECT thumb FROM cakes WHERE thumb IS NOT NULL)`, [Date.now() - 3_600_000]);
   const used = new Set<string>();
   for (const r of await query<{ image: string | null; thumb: string | null }>('SELECT image, thumb FROM cakes')) {
     if (r.image) used.add(r.image);

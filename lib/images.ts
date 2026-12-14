@@ -4,8 +4,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { put, del } from '@vercel/blob';
-import { CLOUD_BLOB, IS_VERCEL, UPLOAD_DIR } from './config';
-import { ConfigError } from './db';
+import { CLOUD_BLOB, CLOUD_DB, IS_VERCEL, UPLOAD_DIR } from './config';
+import { getDb } from './db';
+
+/** Rasm bazada saqlanadimi: Vercel'da (yoki Turso'da) Blob ulanmagan bo'lsa — ha. Qo'shimcha sozlash shart emas. */
+const IMAGES_IN_DB = !CLOUD_BLOB && (IS_VERCEL || CLOUD_DB);
 
 sharp.cache(false);
 sharp.concurrency(2);
@@ -31,7 +34,10 @@ async function save(name: string, data: Buffer): Promise<string> {
     });
     return r.url;
   }
-  if (IS_VERCEL) throw new ConfigError('BLOB_READ_WRITE_TOKEN sozlanmagan. Vercel → Storage → Blob ulang (README: "Vercel").');
+  if (IMAGES_IN_DB) {
+    await (await getDb()).$client.execute({ sql: 'INSERT INTO images(name, data, created_at) VALUES (?, ?, ?)', args: [name, data, Date.now()] });
+    return name;
+  }
   await fs.writeFile(path.join(UPLOAD_DIR, name), data);
   return name;
 }
@@ -60,6 +66,9 @@ export async function processImage(input: Buffer) {
 
 export async function removeImage(stored?: string | null) {
   if (!stored) return;
-  if (SAFE_FILE.test(stored)) await fs.unlink(path.join(UPLOAD_DIR, stored)).catch(() => {});
+  if (SAFE_FILE.test(stored)) {
+    if (IMAGES_IN_DB) await (await getDb()).$client.execute({ sql: 'DELETE FROM images WHERE name = ?', args: [stored] }).catch(() => {});
+    else await fs.unlink(path.join(UPLOAD_DIR, stored)).catch(() => {});
+  }
   else if (BLOB_URL.test(stored) && CLOUD_BLOB) await del(stored).catch((e) => console.warn('[blob] o\'chirib bo\'lmadi', e));
 }
